@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulse — Microblogging App</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      /* Plain English CSS Color Names — Change any word here to re-theme the whole website */
+      --bg: black;
+      --surface: darkslategray;
+      --hover: slategray;
+      --border: dimgray;
+      --primary: deepskyblue;
+      --text: white;
+      --muted: lightgray;
+      --success: mediumseagreen;
+      --danger: crimson;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; justify-content: center; min-height: 100vh; }
+    #root { width: 100%; display: flex; justify-content: center; }
+
+    /* Page 1: Dedicated Login / Sign-Up Screen */
+    .login-screen { width: 100%; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .login-card { width: 100%; max-width: 390px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+    .login-card h1 { margin-bottom: 6px; font-size: 1.5rem; display: flex; align-items: center; }
+    .login-card p { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tabs button { flex: 1; padding: 7px; border-radius: 20px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
+    .tabs button.active { border-color: var(--primary); color: var(--primary); font-weight: bold; }
+    input, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); margin-bottom: 10px; outline: none; font-size: 0.9rem; }
+    input:focus, textarea:focus { border-color: var(--primary); }
+
+    .btn { width: 100%; padding: 10px; border-radius: 20px; border: none; background: var(--primary); color: black; font-weight: bold; cursor: pointer; font-size: 0.9rem; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-outline { width: 100%; padding: 10px; border-radius: 20px; border: 1px solid var(--primary); background: var(--bg); color: var(--primary); font-weight: bold; cursor: pointer; margin-top: 10px; font-size: 0.85rem; }
+    .btn-outline:hover { background: var(--hover); }
+    .error { color: var(--danger); font-size: 0.82rem; margin-top: 10px; text-align: center; }
+    .verification-card { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+    .verification-card h2 { font-size: 1.2rem; margin-bottom: 8px; }
+    .verification-card p, .verification-note { color: var(--muted); font-size: 0.84rem; line-height: 1.5; margin: 10px 0; }
+    .verification-option { display: flex; align-items: flex-start; gap: 9px; margin: 12px 0; color: var(--text); font-size: 0.88rem; }
+    .verification-option input { width: auto; margin: 2px 0 0; }
+    .verification-card video { width: 100%; margin-top: 12px; border-radius: 10px; background: var(--bg); }
+    .verification-card .btn { margin-top: 8px; }
+    .verification-card .btn-outline { margin-top: 8px; }
+    .verification-card .error { text-align: left; }
+    .review-screen { width: 100%; max-width: 760px; min-height: 100vh; padding: 18px; }
+    .review-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .review-list { display: grid; gap: 12px; }
+    .review-card { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .review-card p { margin: 6px 0; overflow-wrap: anywhere; font-size: 0.88rem; }
+    .review-card .btn, .review-card .btn-outline { width: auto; margin: 8px 8px 0 0; padding: 8px 16px; }
+    .review-evidence { display: block; width: 100%; max-height: 70vh; margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+    .review-error { margin: 10px 0; color: var(--danger); font-size: 0.88rem; }
+    @media (max-width: 520px) {
+      .review-screen { padding: 12px; }
+      .review-header { align-items: flex-start; flex-direction: column; }
+    }
+
+    /* Page 2: Main App Layout */
+    .app { width: 100%; max-width: 600px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); min-height: 100vh; padding-bottom: 68px; }
+    header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 0.72rem; color: var(--success); border: 1px solid var(--success); padding: 2px 8px; border-radius: 12px; margin-left: 8px; }
+    .avatar-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: black; font-weight: bold; border: none; cursor: pointer; font-size: 0.95rem; }
+
+    /* Profile View Styles */
+    .profile-top-bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+    .back-btn { background: none; border: none; color: var(--text); font-size: 1.2rem; cursor: pointer; }
+    .profile-banner { height: 120px; background: linear-gradient(90deg, deepskyblue, royalblue); }
+    .profile-details { padding: 0 16px 16px; border-bottom: 1px solid var(--border); }
+    .profile-avatar-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: -38px; margin-bottom: 12px; }
+    .profile-avatar { width: 76px; height: 76px; border-radius: 50%; background: linear-gradient(135deg, deepskyblue, dodgerblue); border: 4px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: bold; color: white; }
+    .edit-profile-btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 7px 16px; border-radius: 20px; font-weight: bold; font-size: 0.85rem; cursor: pointer; }
+    .edit-profile-btn:hover { background: var(--surface); }
+    .profile-bio { font-style: italic; color: var(--muted); font-size: 0.9rem; margin: 10px 0; }
+    .profile-meta { color: var(--muted); font-size: 0.82rem; margin-bottom: 10px; }
+    .profile-stats { display: flex; gap: 16px; font-size: 0.85rem; color: var(--muted); }
+    .profile-stats strong { color: var(--text); }
+    .profile-section-title { padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: bold; font-size: 0.95rem; }
+    .edit-box { background: var(--surface); padding: 14px; border-radius: 12px; margin-top: 10px; border: 1px solid var(--border); }
+
+    /* Feed & Composer */
+    .box { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .composer-bottom { display: flex; justify-content: space-between; align-items: center; }
+    .composer-bottom button { width: auto; padding: 7px 18px; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 0.8rem; color: var(--muted); }
+    .pill { background: var(--surface); color: var(--primary); border: 1px solid var(--border); padding: 3px 10px; border-radius: 14px; cursor: pointer; font-size: 0.75rem; }
+    .composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+    .composer-tools .btn-outline { width: auto; margin: 0; padding: 7px 12px; }
+    .self-attestation { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+    .self-attestation input { width: auto; margin: 2px 0 0; }
+    .post-photo { display: block; max-width: 100%; max-height: 480px; border-radius: 10px; margin: 8px 0 12px; }
+    .photo-preview { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; margin: 8px 0; background: var(--bg); }
+    .post-authorship { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .post-authorship .pill { cursor: default; }
+
+    .post { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .post:hover { background: var(--surface); }
+    .post.highlighted { border-left: 3px solid var(--primary); background: var(--surface); }
+    .post-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.9rem; }
+    .handle { color: var(--muted); font-size: 0.8rem; margin-left: 6px; }
+    .del { background: none; border: none; color: var(--muted); cursor: pointer; }
+    .del:hover { color: var(--danger); }
+    .body { margin: 8px 0 12px; line-height: 1.45; word-break: break-word; }
+    .hashtag { color: var(--primary); cursor: pointer; font-weight: bold; }
+    .hashtag:hover { text-decoration: underline; }
+    .mention { color: var(--success); cursor: pointer; font-weight: bold; }
+    .mention:hover { text-decoration: underline; }
+
+    .actions { display: flex; gap: 18px; flex-wrap: wrap; }
+    .actions button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.82rem; }
+    .actions button:hover { color: var(--primary); }
+    .actions button.copied { color: var(--success); font-weight: bold; }
+    .replies { margin: 8px 0 10px; padding-left: 10px; border-left: 2px solid var(--border); font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .reply-row { display: flex; gap: 8px; margin-top: 10px; }
+    .reply-row input { margin-bottom: 0; }
+    .reply-row button { width: auto; padding: 0 14px; }
+    .empty { text-align: center; padding: 36px 20px; color: var(--muted); font-size: 0.9rem; }
+
+    /* Bottom Navigation Bar */
+    .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 600px; background: var(--bg); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 8px 0; z-index: 20; }
+    .nav-item { background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.75rem; cursor: pointer; padding: 4px 12px; }
+    .nav-item.active { color: var(--primary); font-weight: bold; }
+    .nav-icon { font-size: 1.15rem; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const SUPABASE_URL = "https://hzkscyhgngkfbpanotpi.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh6a3NjeWhnbmdrZmJwYW5vdHBpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NDc2NjcsImV4cCI6MjExMjQyMzY2N30.hJdQw1NxKX4TmfnGCpzgbpJce86QYt58Zm53ZajREvA";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function App() {
+      const [user, setUser] = useState(null); // { name, handle, bio }
+      const [isGuest, setIsGuest] = useState(false);
+      const [page, setPage] = useState("home"); // "home" | "search" | "profile"
+      const [editingProfile, setEditingProfile] = useState(false);
+      const [editName, setEditName] = useState("");
+      const [editBio, setEditBio] = useState("");
+
+      const [tab, setTab] = useState("login");
+      const [email, setEmail] = useState("");
+      const [password, setPassword] = useState("");
+      const [error, setError] = useState("");
+      const [authBusy, setAuthBusy] = useState(false);
+
+      const [posts, setPosts] = useState([]);
+      const [text, setText] = useState("");
+      const [postPhoto, setPostPhoto] = useState(null);
+      const [postPhotoPreview, setPostPhotoPreview] = useState("");
+      const [postCameraActive, setPostCameraActive] = useState(false);
+      const [postCameraError, setPostCameraError] = useState("");
+      const [postHumanAttested, setPostHumanAttested] = useState(false);
+      const [postBusy, setPostBusy] = useState(false);
+      const [search, setSearch] = useState("");
+      const [connected, setConnected] = useState(false);
+      const [replyId, setReplyId] = useState(null);
+      const [replyText, setReplyText] = useState("");
+      const [copiedId, setCopiedId] = useState(null);
+      const [sharedPostId, setSharedPostId] = useState(null);
+      const [verificationStatus, setVerificationStatus] = useState("not_submitted");
+      const [verificationRequest, setVerificationRequest] = useState(null);
+      const [verificationLoading, setVerificationLoading] = useState(false);
+      const [verificationError, setVerificationError] = useState("");
+      const [verificationMethod, setVerificationMethod] = useState("");
+      const [evidenceFile, setEvidenceFile] = useState(null);
+      const [cameraActive, setCameraActive] = useState(false);
+      const [cameraError, setCameraError] = useState("");
+      const [consentGiven, setConsentGiven] = useState(false);
+      const [verificationBusy, setVerificationBusy] = useState(false);
+      const [verificationMessage, setVerificationMessage] = useState("");
+      const [isAdmin, setIsAdmin] = useState(false);
+      const [adminAccessError, setAdminAccessError] = useState("");
+      const [adminRequests, setAdminRequests] = useState([]);
+      const [adminRequestsLoading, setAdminRequestsLoading] = useState(false);
+      const [adminRequestsError, setAdminRequestsError] = useState("");
+      const [adminReviewBusyId, setAdminReviewBusyId] = useState(null);
+      const [adminEvidence, setAdminEvidence] = useState(null);
+      const videoRef = useRef(null);
+      const cameraStreamRef = useRef(null);
+      const postVideoRef = useRef(null);
+      const postCameraStreamRef = useRef(null);
+
+      useEffect(() => () => {
+        if (cameraStreamRef.current) {
+          cameraStreamRef.current.getTracks().forEach(track => track.stop());
+        }
+        if (postCameraStreamRef.current) {
+          postCameraStreamRef.current.getTracks().forEach(track => track.stop());
+        }
+      }, []);
+
+      useEffect(() => {
+        if (!postPhoto) {
+          setPostPhotoPreview("");
+          return;
+        }
+        const previewUrl = URL.createObjectURL(postPhoto);
+        setPostPhotoPreview(previewUrl);
+        return () => URL.revokeObjectURL(previewUrl);
+      }, [postPhoto]);
+
+      useEffect(() => {
+        const video = postVideoRef.current;
+        const stream = postCameraStreamRef.current;
+        if (!postCameraActive || !video || !stream) return;
+
+        video.srcObject = stream;
+        video.play().catch(playError => {
+          setPostCameraError(`Could not start the camera preview: ${playError.message || playError}`);
+        });
+
+        return () => {
+          if (video.srcObject === stream) video.srcObject = null;
+        };
+      }, [postCameraActive]);
+
+      useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const postParam = params.get("post");
+        if (postParam) setSharedPostId(Number(postParam));
+
+        loadPosts();
+        const channel = db
+          .channel("posts-live")
+          .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, loadPosts)
+          .subscribe();
+        return () => db.removeChannel(channel);
+      }, []);
+
+      async function loadPosts() {
+        const { data, error } = await db
+          .from("posts")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (!error && data) {
+          setPosts(data);
+          setConnected(true);
+        } else {
+          setConnected(false);
+        }
+      }
+
+      async function loadVerificationRequest(userId) {
+        setVerificationLoading(true);
+        setVerificationError("");
+        const { data: requiresVerification, error: policyError } = await db.rpc("account_requires_verification");
+        if (policyError) {
+          setVerificationError(`Could not load verification policy: ${policyError.message}`);
+          setVerificationStatus("unavailable");
+          setVerificationLoading(false);
+          return;
+        }
+        if (requiresVerification === false) {
+          setVerificationRequest(null);
+          setVerificationStatus("verified");
+          setVerificationLoading(false);
+          return;
+        }
+        if (requiresVerification !== true) {
+          setVerificationError("The verification policy returned an invalid response.");
+          setVerificationStatus("unavailable");
+          setVerificationLoading(false);
+          return;
+        }
+
+        const { data, error } = await db
+          .from("verification_requests")
+          .select("id, method, status, created_at, reviewed_at, delete_after")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(1);
+
+        if (error) {
+          setVerificationError(`Could not load verification status: ${error.message}`);
+          setVerificationStatus("unavailable");
+          setVerificationLoading(false);
+          return;
+        }
+
+        const latestRequest = data && data.length ? data[0] : null;
+        setVerificationRequest(latestRequest);
+        setVerificationStatus(latestRequest ? latestRequest.status : "not_submitted");
+        setVerificationLoading(false);
+      }
+
+      async function loadAdminAccess(userId) {
+        setAdminAccessError("");
+        const { data, error } = await db
+          .from("verification_admins")
+          .select("user_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        if (error) {
+          setIsAdmin(false);
+          setAdminAccessError(`Could not check administrator access: ${error.message}`);
+          return false;
+        }
+
+        const allowed = Boolean(data);
+        setIsAdmin(allowed);
+        return allowed;
+      }
+
+      async function loadAdminRequests() {
+        setAdminRequestsLoading(true);
+        setAdminRequestsError("");
+        const { data, error } = await db
+          .from("verification_requests")
+          .select("id, user_id, method, evidence_path, status, created_at")
+          .eq("status", "pending")
+          .order("created_at", { ascending: true });
+
+        if (error) {
+          setAdminRequestsError(`Could not load pending reviews: ${error.message}`);
+          setAdminRequestsLoading(false);
+          return;
+        }
+
+        setAdminRequests(data || []);
+        setAdminRequestsLoading(false);
+      }
+
+      async function openAdminEvidence(requestRow) {
+        setAdminRequestsError("");
+        const { data, error } = await db.storage
+          .from("verification-evidence")
+          .createSignedUrl(requestRow.evidence_path, 120);
+
+        if (error) {
+          setAdminRequestsError(`Could not open private evidence: ${error.message}`);
+          return;
+        }
+
+        setAdminEvidence({ requestId: requestRow.id, url: data.signedUrl });
+      }
+
+      async function decideVerification(requestRow, decision) {
+        const verb = decision === "verified" ? "approve" : "reject";
+        if (!window.confirm(`Are you sure you want to ${verb} this account's verification request?`)) return;
+
+        setAdminReviewBusyId(requestRow.id);
+        setAdminRequestsError("");
+        const { data, error } = await db
+          .from("verification_requests")
+          .update({ status: decision })
+          .eq("id", requestRow.id)
+          .eq("status", "pending")
+          .select("id")
+          .maybeSingle();
+
+        if (error) {
+          setAdminRequestsError(`Could not ${verb} this request: ${error.message}`);
+        } else if (!data) {
+          setAdminRequestsError("This request is no longer pending. Refresh the queue before reviewing it.");
+        } else {
+          setAdminEvidence(current => current && current.requestId === requestRow.id ? null : current);
+          await loadAdminRequests();
+        }
+        setAdminReviewBusyId(null);
+      }
+
+      async function handleAuth(e) {
+        e.preventDefault();
+        setError("");
+        setAuthBusy(true);
+
+        try {
+          const res = tab === "signup"
+            ? await db.auth.signUp({ email, password })
+            : await db.auth.signInWithPassword({ email, password });
+
+          if (res.error) {
+            setError(res.error.message);
+            return;
+          }
+
+          if (!res.data.session || !res.data.user) {
+            setError("Account created. Confirm your email, then log in to submit verification.");
+            return;
+          }
+
+          const raw = (res.data.user.email || email).split("@")[0];
+          const cleanName = raw.charAt(0).toUpperCase() + raw.slice(1);
+          await loadVerificationRequest(res.data.user.id);
+          setIsGuest(false);
+          const admin = await loadAdminAccess(res.data.user.id);
+          setUser({
+            id: res.data.user.id,
+            name: cleanName,
+            handle: "@" + raw.toLowerCase().replace(/[^a-z0-9_]/g, ""),
+            bio: ""
+          });
+          setPage(admin ? "admin" : "home");
+          if (admin) await loadAdminRequests();
+        } catch (authError) {
+          setError(`Could not complete authentication: ${authError.message || authError}`);
+        } finally {
+          setAuthBusy(false);
+        }
+      }
+
+      function handleInstantGuest() {
+        const num = Math.floor(100 + Math.random() * 900);
+        setIsGuest(true);
+        setUser({
+          name: `Judge_${num}`,
+          handle: `@judge_${num}`,
+          bio: ""
+        });
+        setIsAdmin(false);
+        setAdminAccessError("");
+        setPage("home");
+      }
+
+      async function logout() {
+        stopCamera();
+        stopPostCamera();
+        setPostPhoto(null);
+        setEvidenceFile(null);
+        setConsentGiven(false);
+        setVerificationMethod("");
+        setUser(null);
+        setIsGuest(false);
+        setIsAdmin(false);
+        setAdminEvidence(null);
+        setAdminRequests([]);
+        const { error: signOutError } = await db.auth.signOut();
+        if (signOutError) setError(`Could not sign out: ${signOutError.message}`);
+      }
+
+      function openEditProfile() {
+        setEditName(user.name);
+        setEditBio(user.bio || "");
+        setEditingProfile(true);
+      }
+
+      function saveProfile(e) {
+        e.preventDefault();
+        if (!editName.trim()) return;
+        setUser({ ...user, name: editName.trim(), bio: editBio.trim() });
+        setEditingProfile(false);
+      }
+
+      async function addPost(e) {
+        e.preventDefault();
+        if (isGuest || verificationStatus !== "verified") return;
+        if (!text.trim() && !postPhoto) return;
+        setPostBusy(true);
+        setVerificationMessage("");
+        let photoPath = null;
+
+        try {
+          if (postPhoto) {
+            const extensionByType = {
+              "image/jpeg": "jpg",
+              "image/png": "png",
+              "image/webp": "webp"
+            };
+            const extension = extensionByType[postPhoto.type];
+            if (!extension) throw new Error("Choose a JPG, PNG, or WebP photo.");
+            if (postPhoto.size > 5 * 1024 * 1024) throw new Error("Post photos must be 5 MB or smaller.");
+
+            photoPath = `${user.id}/${crypto.randomUUID()}.${extension}`;
+            const { error: uploadError } = await db.storage
+              .from("post-photos")
+              .upload(photoPath, postPhoto, { contentType: postPhoto.type, upsert: false });
+            if (uploadError) throw new Error(`Photo upload failed: ${uploadError.message}`);
+          }
+
+          const { error } = await db.from("posts").insert([{
+            user_id: user.id,
+            username: user.name,
+            handle: user.handle,
+            content: text.trim(),
+            photo_path: photoPath,
+            human_attested: postHumanAttested,
+            likes: 0,
+            replies: []
+          }]);
+          if (error) {
+            if (photoPath) {
+              const { error: cleanupError } = await db.storage.from("post-photos").remove([photoPath]);
+              if (cleanupError) console.error("Could not remove photo for failed post:", cleanupError);
+            }
+            throw new Error(`Could not publish post: ${error.message}`);
+          }
+
+          setText("");
+          setPostPhoto(null);
+          setPostHumanAttested(false);
+          stopPostCamera();
+          setVerificationMessage("");
+          await loadPosts();
+        } catch (postError) {
+          setVerificationMessage(postError.message || String(postError));
+        } finally {
+          setPostBusy(false);
+        }
+      }
+
+      function stopPostCamera() {
+        if (postCameraStreamRef.current) {
+          postCameraStreamRef.current.getTracks().forEach(track => track.stop());
+          postCameraStreamRef.current = null;
+        }
+        if (postVideoRef.current) postVideoRef.current.srcObject = null;
+        setPostCameraActive(false);
+      }
+
+      async function startPostCamera() {
+        setPostCameraError("");
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setPostCameraError("Camera access requires HTTPS or localhost in a supported browser.");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          postCameraStreamRef.current = stream;
+          setPostCameraActive(true);
+        } catch (cameraAccessError) {
+          stopPostCamera();
+          setPostCameraError(`Could not access the camera: ${cameraAccessError.message || cameraAccessError}`);
+        }
+      }
+
+      function capturePostPhoto() {
+        const video = postVideoRef.current;
+        if (!video || !video.videoWidth || !video.videoHeight) {
+          setPostCameraError("The camera is not ready yet. Please wait and try again.");
+          return;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        canvas.toBlob(blob => {
+          if (!blob) {
+            setPostCameraError("Could not capture the photo. Please try again.");
+            return;
+          }
+          setPostPhoto(new File([blob], "post-photo.jpg", { type: "image/jpeg" }));
+          setPostCameraError("");
+          stopPostCamera();
+        }, "image/jpeg", 0.9);
+      }
+
+      function selectPostPhoto(file) {
+        setPostCameraError("");
+        if (!file) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          setPostCameraError("Choose a JPG, PNG, or WebP image.");
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          setPostCameraError("Post photos must be 5 MB or smaller.");
+          return;
+        }
+        stopPostCamera();
+        setPostPhoto(file);
+      }
+
+      function stopCamera() {
+        if (cameraStreamRef.current) {
+          cameraStreamRef.current.getTracks().forEach(track => track.stop());
+          cameraStreamRef.current = null;
+        }
+        if (videoRef.current) videoRef.current.srcObject = null;
+        setCameraActive(false);
+      }
+
+      async function startCamera() {
+        setCameraError("");
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setCameraError("Webcam access is unavailable in this browser. Use HTTPS or localhost, or upload a document instead.");
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+          cameraStreamRef.current = stream;
+          setCameraActive(true);
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            await videoRef.current.play();
+          }
+        } catch (cameraAccessError) {
+          stopCamera();
+          setCameraError(`Could not access the webcam: ${cameraAccessError.message || cameraAccessError}`);
+        }
+      }
+
+      function capturePhoto() {
+        const video = videoRef.current;
+        if (!video || !video.videoWidth || !video.videoHeight) {
+          setCameraError("The camera is not ready yet. Please wait and try again.");
+          return;
+        }
+
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        canvas.toBlob(blob => {
+          if (!blob) {
+            setCameraError("Could not capture the photo. Please try again.");
+            return;
+          }
+          setEvidenceFile(new File([blob], "webcam-photo.jpg", { type: "image/jpeg" }));
+          setCameraError("");
+          stopCamera();
+        }, "image/jpeg", 0.9);
+      }
+
+      function selectEvidenceFile(file) {
+        setVerificationMessage("");
+        if (!file) {
+          setEvidenceFile(null);
+          return;
+        }
+
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+        if (!allowedTypes.includes(file.type)) {
+          setEvidenceFile(null);
+          setVerificationMessage("Choose a JPG, PNG, WebP, or PDF file.");
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          setEvidenceFile(null);
+          setVerificationMessage("The evidence file must be 10 MB or smaller.");
+          return;
+        }
+        setEvidenceFile(file);
+      }
+
+      async function submitVerification(e) {
+        e.preventDefault();
+        if (!user || isGuest || !verificationMethod || !evidenceFile || !consentGiven) return;
+
+        setVerificationBusy(true);
+        setVerificationMessage("");
+        const requestId = crypto.randomUUID();
+        const extensionByType = {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+          "application/pdf": "pdf"
+        };
+        const evidencePath = `${user.id}/${requestId}.${extensionByType[evidenceFile.type]}`;
+
+        try {
+          const { error: uploadError } = await db.storage
+            .from("verification-evidence")
+            .upload(evidencePath, evidenceFile, { contentType: evidenceFile.type, upsert: false });
+          if (uploadError) throw new Error(`Evidence upload failed: ${uploadError.message}`);
+
+          const { error: insertError } = await db.from("verification_requests").insert([{
+            id: requestId,
+            user_id: user.id,
+            method: verificationMethod,
+            evidence_path: evidencePath,
+            status: "pending"
+          }]);
+
+          if (insertError) {
+            const { error: cleanupError } = await db.storage
+              .from("verification-evidence")
+              .remove([evidencePath]);
+            if (cleanupError) console.error("Could not remove unlinked verification evidence:", cleanupError);
+            throw new Error(`Could not submit the review request: ${insertError.message}`);
+          }
+
+          setEvidenceFile(null);
+          setConsentGiven(false);
+          setVerificationMessage("Evidence submitted. Your account will remain locked until an administrator reviews it.");
+          await loadVerificationRequest(user.id);
+        } catch (submissionError) {
+          setVerificationMessage(submissionError.message || String(submissionError));
+        } finally {
+          setVerificationBusy(false);
+        }
+      }
+
+      async function likePost(post) {
+        await db.from("posts").update({ likes: (post.likes || 0) + 1 }).eq("id", post.id);
+        loadPosts();
+      }
+
+      async function repost(post) {
+        await db.from("posts").insert([{
+          user_id: user.id,
+          username: user.name,
+          handle: user.handle,
+          content: `🔁 Reposted from ${post.handle}: ${post.content}`.slice(0, 280),
+          likes: 0,
+          replies: []
+        }]);
+        loadPosts();
+      }
+
+      function sharePost(post) {
+        const link = `${window.location.origin}${window.location.pathname}?post=${post.id}`;
+        navigator.clipboard.writeText(`${post.username} (${post.handle}): "${post.content}" — ${link}`);
+        setCopiedId(post.id);
+        setTimeout(() => setCopiedId(null), 2000);
+      }
+
+      async function sendReply(e, post) {
+        e.preventDefault();
+        if (!replyText.trim()) return;
+        const updated = [...(post.replies || []), `${user.name}: ${replyText.trim()}`];
+        await db.from("posts").update({ replies: updated }).eq("id", post.id);
+        setReplyText("");
+        setReplyId(null);
+        loadPosts();
+      }
+
+      async function deletePost(id) {
+        const post = posts.find(item => item.id === id);
+        const { error } = await db.from("posts").delete().eq("id", id);
+        if (error) {
+          setVerificationMessage(`Could not delete post: ${error.message}`);
+          return;
+        }
+        if (post && post.photo_path) {
+          const { error: photoError } = await db.storage.from("post-photos").remove([post.photo_path]);
+          if (photoError) setVerificationMessage(`Post deleted, but its photo could not be removed: ${photoError.message}`);
+        }
+        loadPosts();
+      }
+
+      // Compute Top 5 Trending Hashtags
+      const tagCounts = {};
+      posts.forEach(p => {
+        (p.content.match(/#[a-zA-Z0-9_]+/g) || []).forEach(t => {
+          tagCounts[t] = (tagCounts[t] || 0) + 1;
+        });
+      });
+      const trending = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+      const myPosts = posts.filter(p => user && p.handle === user.handle);
+
+      const visiblePosts = posts.filter(p => {
+        if (sharedPostId) return p.id === sharedPostId;
+        const q = search.toLowerCase();
+        return (
+          p.content.toLowerCase().includes(q) ||
+          p.username.toLowerCase().includes(q) ||
+          (p.handle && p.handle.toLowerCase().includes(q))
+        );
+      });
+
+      const renderPostCard = (post) => (
+        <div key={post.id} className={`post ${sharedPostId === post.id ? "highlighted" : ""}`}>
+          <div className="post-head">
+            <div>
+              <strong>{post.username}</strong>
+              <span className="handle">
+                {post.handle} · {new Date(post.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            </div>
+            {post.handle === user.handle && (
+              <button className="del" onClick={() => deletePost(post.id)} title="Delete post">✕</button>
+            )}
+          </div>
+
+          <div className="body">
+            {post.content.split(" ").map((w, i) =>
+              w.startsWith("#") && w.length > 1 ? (
+                <span key={i} className="hashtag" onClick={() => { setPage("search"); setSharedPostId(null); setSearch(w); }}>{w} </span>
+              ) : w.startsWith("@") && w.length > 1 ? (
+                <span key={i} className="mention" onClick={() => { setPage("search"); setSharedPostId(null); setSearch(w.replace(/[^a-zA-Z0-9@_]/g, "")); }}>{w} </span>
+              ) : (
+                w + " "
+              )
+            )}
+          </div>
+
+          {(post.photo_path || post.human_attested) && (
+            <div className="post-authorship">
+              {post.human_attested && <span className="pill">Author claims: human-written</span>}
+              {post.photo_path && <span className="pill">📷 Photo attached</span>}
+            </div>
+          )}
+          {post.photo_path && (
+            <img
+              className="post-photo"
+              src={db.storage.from("post-photos").getPublicUrl(post.photo_path).data.publicUrl}
+              alt={`Photo attached to ${post.username}'s post`}
+              loading="lazy"
+            />
+          )}
+
+          {(post.replies || []).length > 0 && (
+            <div className="replies">
+              {post.replies.map((r, i) => <div key={i}>↳ {r}</div>)}
+            </div>
+          )}
+
+          {!isGuest && (
+            <>
+              <div className="actions">
+                <button onClick={() => likePost(post)}>♥ Like ({post.likes || 0})</button>
+                <button onClick={() => setReplyId(replyId === post.id ? null : post.id)}>
+                  💬 Reply ({(post.replies || []).length})
+                </button>
+                <button onClick={() => repost(post)}>🔁 Repost</button>
+                <button
+                  className={copiedId === post.id ? "copied" : ""}
+                  onClick={() => sharePost(post)}
+                >
+                  {copiedId === post.id ? "✓ Link Copied!" : "📤 Share"}
+                </button>
+              </div>
+
+              {replyId === post.id && (
+                <form className="reply-row" onSubmit={e => sendReply(e, post)}>
+                  <input
+                    placeholder="Write a reply..."
+                    value={replyText}
+                    onChange={e => setReplyText(e.target.value)}
+                    autoFocus
+                  />
+                  <button className="btn" type="submit">Send</button>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      );
+
+      // ==========================================
+      // PAGE 1: DEDICATED LOGIN / SIGN-UP SCREEN
+      // ==========================================
+      if (!user) {
+        return (
+          <div className="login-screen">
+            <div className="login-card">
+              <h1>
+                ✦ Pulse <span className="badge">{connected ? "● DB Ready" : "○ Connecting"}</span>
+              </h1>
+              <p>Real-time microblogging with React &amp; Supabase SQL</p>
+
+              <div className="tabs">
+                <button
+                  type="button"
+                  className={tab === "login" ? "active" : ""}
+                  onClick={() => { setTab("login"); setError(""); }}
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  className={tab === "signup" ? "active" : ""}
+                  onClick={() => { setTab("signup"); setError(""); }}
+                >
+                  Sign Up
+                </button>
+              </div>
+
+              <form onSubmit={handleAuth}>
+                <input
+                  type="email"
+                  required
+                  placeholder="Email (e.g. mallikarjunkamatagi007@gmail.com)"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                />
+                <input
+                  type="password"
+                  required
+                  minLength="6"
+                  placeholder="Password (6+ characters)"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+                <button className="btn" type="submit" disabled={authBusy}>
+                  {authBusy ? "Please wait..." : tab === "login" ? "Log In" : "Create Account"}
+                </button>
+              </form>
+
+              <button className="btn-outline" type="button" onClick={handleInstantGuest}>
+                ⚡ Instant Judge / Guest Login
+              </button>
+
+              {error && <div className="error">{error}</div>}
+            </div>
+          </div>
+        );
+      }
+
+      if (isAdmin && page === "admin") {
+        return (
+          <main className="review-screen">
+            <header className="review-header">
+              <div>
+                <h1>Verification review</h1>
+                <p className="verification-note">Signed in as {user.name}. Evidence links are private and expire after two minutes.</p>
+              </div>
+              <div>
+                <button className="btn-outline" onClick={() => setPage("home")}>Back to app</button>
+                <button className="btn-outline" onClick={logout}>Log Out</button>
+              </div>
+            </header>
+
+            {adminRequestsError && <div className="review-error" role="alert">{adminRequestsError}</div>}
+            <button className="btn-outline" onClick={loadAdminRequests} disabled={adminRequestsLoading}>
+              {adminRequestsLoading ? "Refreshing..." : "Refresh Queue"}
+            </button>
+
+            {adminRequestsLoading && adminRequests.length === 0 ? (
+              <p className="verification-note">Loading pending requests...</p>
+            ) : adminRequests.length === 0 ? (
+              <p className="verification-note">No pending verification requests.</p>
+            ) : (
+              <div className="review-list">
+                {adminRequests.map(requestRow => {
+                  const evidence = adminEvidence && adminEvidence.requestId === requestRow.id
+                    ? adminEvidence
+                    : null;
+                  const isPdf = requestRow.evidence_path.toLowerCase().endsWith(".pdf");
+                  return (
+                    <article className="review-card" key={requestRow.id}>
+                      <h2>Request {requestRow.id}</h2>
+                      <p><strong>User ID:</strong> {requestRow.user_id}</p>
+                      <p><strong>Method:</strong> {requestRow.method === "webcam" ? "Webcam photo" : "Legal document"}</p>
+                      <p><strong>Submitted:</strong> {new Date(requestRow.created_at).toLocaleString()}</p>
+                      <button
+                        className="btn-outline"
+                        onClick={() => openAdminEvidence(requestRow)}
+                      >
+                        {evidence ? "Refresh Evidence Link" : "View Private Evidence"}
+                      </button>
+                      {evidence && (isPdf ? (
+                        <iframe
+                          className="review-evidence"
+                          src={evidence.url}
+                          title={`Verification evidence for ${requestRow.id}`}
+                        />
+                      ) : (
+                        <img
+                          className="review-evidence"
+                          src={evidence.url}
+                          alt={`Submitted verification evidence for request ${requestRow.id}`}
+                        />
+                      ))}
+                      <div>
+                        <button
+                          className="btn"
+                          disabled={adminReviewBusyId === requestRow.id || !evidence}
+                          onClick={() => decideVerification(requestRow, "verified")}
+                        >
+                          {adminReviewBusyId === requestRow.id ? "Saving..." : "Approve"}
+                        </button>
+                        <button
+                          className="btn-outline"
+                          disabled={adminReviewBusyId === requestRow.id || !evidence}
+                          onClick={() => decideVerification(requestRow, "rejected")}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </main>
+        );
+      }
+
+      if (!isGuest && (verificationLoading || verificationStatus === "unavailable")) {
+        return (
+          <div className="login-screen">
+            <section className="verification-card">
+              <h2>Account verification</h2>
+              {verificationLoading ? (
+                <p>Loading your verification status...</p>
+              ) : (
+                <>
+                  <p>{verificationError}</p>
+                  <button className="btn" onClick={() => loadVerificationRequest(user.id)}>Retry</button>
+                </>
+              )}
+              <button className="btn-outline" onClick={logout}>Log Out</button>
+            </section>
+          </div>
+        );
+      }
+
+      if (!isGuest && verificationStatus !== "verified") {
+        const statusText = verificationStatus === "pending"
+          ? "Your evidence is waiting for administrator review."
+          : verificationStatus === "rejected"
+            ? "Your last submission was not approved. You may submit new evidence."
+            : "Choose one method below to submit evidence for administrator review.";
+
+        return (
+          <div className="login-screen">
+            <section className="verification-card">
+              <h2>Verify your account</h2>
+              <p>{statusText}</p>
+              {verificationRequest && (
+                <p className="verification-note">
+                  Submitted {new Date(verificationRequest.created_at).toLocaleString()}.
+                  {verificationRequest.reviewed_at
+                    ? ` Reviewed ${new Date(verificationRequest.reviewed_at).toLocaleString()}.`
+                    : ""}
+                </p>
+              )}
+              {verificationStatus === "pending" && (
+                <button
+                  className="btn-outline"
+                  type="button"
+                  onClick={() => loadVerificationRequest(user.id)}
+                  disabled={verificationLoading}
+                >
+                  {verificationLoading ? "Refreshing..." : "Refresh Review Status"}
+                </button>
+              )}
+
+              {verificationStatus !== "pending" && (
+                <form onSubmit={submitVerification}>
+                  <label className="verification-option">
+                    <input
+                      type="radio"
+                      name="verification-method"
+                      value="webcam"
+                      checked={verificationMethod === "webcam"}
+                      onChange={() => { setVerificationMethod("webcam"); setEvidenceFile(null); }}
+                    />
+                    <span>Take a webcam photo for manual review</span>
+                  </label>
+                  {verificationMethod === "webcam" && (
+                    <>
+                      <video ref={videoRef} autoPlay playsInline muted hidden={!cameraActive}></video>
+                      {!cameraActive ? (
+                        <button className="btn-outline" type="button" onClick={startCamera}>Open Webcam</button>
+                      ) : (
+                        <button className="btn-outline" type="button" onClick={capturePhoto}>Capture Photo</button>
+                      )}
+                    </>
+                  )}
+
+                  <label className="verification-option">
+                    <input
+                      type="radio"
+                      name="verification-method"
+                      value="document"
+                      checked={verificationMethod === "document"}
+                      onChange={() => { setVerificationMethod("document"); setEvidenceFile(null); stopCamera(); }}
+                    />
+                    <span>Upload a legal document showing your name and age or date of birth</span>
+                  </label>
+                  {verificationMethod === "document" && (
+                    <input
+                      type="file"
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      onChange={event => selectEvidenceFile(event.target.files[0])}
+                    />
+                  )}
+
+                  {evidenceFile && <p className="verification-note">Selected: {evidenceFile.name}</p>}
+                  <p className="verification-note">
+                    Evidence is uploaded to private storage for designated administrators only and scheduled for deletion 30 days after a decision. A still photo alone cannot prove liveness or reliably establish that an image is human-made.
+                  </p>
+                  <label className="verification-option">
+                    <input
+                      type="checkbox"
+                      checked={consentGiven}
+                      onChange={event => setConsentGiven(event.target.checked)}
+                    />
+                    <span>I consent to uploading this evidence for manual review under the retention policy above.</span>
+                  </label>
+                  <button
+                    className="btn"
+                    type="submit"
+                    disabled={verificationBusy || !verificationMethod || !evidenceFile || !consentGiven}
+                  >
+                    {verificationBusy ? "Submitting..." : "Submit for Review"}
+                  </button>
+                </form>
+              )}
+              {cameraError && <div className="error">{cameraError}</div>}
+              {verificationMessage && <div className="error">{verificationMessage}</div>}
+              <button className="btn-outline" onClick={logout}>Log Out</button>
+            </section>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // PAGE 2: MAIN APP (HOME / SEARCH / PROFILE)
+      // ==========================================
+      return (
+        <div className="app">
+          {/* Top App Header */}
+          <header>
+            <div>
+              <strong>✦ Pulse</strong>
+              <span className="badge">{connected ? "● SQL Connected" : "○ Offline"}</span>
+              {adminAccessError && <div className="review-error" role="alert">{adminAccessError}</div>}
+            </div>
+            <button
+              className="avatar-btn"
+              onClick={() => setPage("profile")}
+              title="Open Your Profile"
+            >
+              {user.name[0].toUpperCase()}
+            </button>
+          </header>
+
+          {/* VIEW A: PROFILE PAGE */}
+          {page === "profile" && (
+            <div>
+              <div className="profile-top-bar">
+                <button className="back-btn" onClick={() => setPage("home")}>←</button>
+                <div>
+                  <div style={{ fontWeight: "bold", fontSize: "1rem" }}>{user.name}</div>
+                  <div style={{ fontSize: "0.75rem", color: "lightgray" }}>{myPosts.length} posts</div>
+                </div>
+              </div>
+
+              <div className="profile-banner"></div>
+
+              <div className="profile-details">
+                <div className="profile-avatar-row">
+                  <div className="profile-avatar">{user.name[0].toUpperCase()}</div>
+                  <button className="edit-profile-btn" onClick={openEditProfile}>
+                    ✎ Edit Profile
+                  </button>
+                </div>
+
+                <h2 style={{ fontSize: "1.25rem" }}>{user.name}</h2>
+                <div style={{ color: "lightgray", fontSize: "0.85rem" }}>{user.handle}</div>
+
+                <div className="profile-bio">
+                  {user.bio ? user.bio : 'No bio yet. Click "Edit Profile" to add one!'}
+                </div>
+
+                <div className="profile-meta">📅 Joined December 2026</div>
+
+                <div className="profile-stats">
+                  <span><strong>0</strong> Following</span>
+                  <span><strong>0</strong> Followers</span>
+                </div>
+
+                {editingProfile && (
+                  <form className="edit-box" onSubmit={saveProfile}>
+                    <input
+                      placeholder="Display Name"
+                      value={editName}
+                      onChange={e => setEditName(e.target.value)}
+                    />
+                    <input
+                      placeholder="Write a short bio..."
+                      value={editBio}
+                      onChange={e => setEditBio(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button className="btn" type="submit">Save Profile</button>
+                      <button
+                        type="button"
+                        className="edit-profile-btn"
+                        onClick={() => setEditingProfile(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              <div className="profile-section-title">Posts</div>
+
+              {myPosts.length === 0 ? (
+                <div className="empty">
+                  <strong>No posts yet</strong>
+                  <p style={{ marginTop: "6px", fontSize: "0.82rem" }}>
+                    Head to Home to share your first update!
+                  </p>
+                </div>
+              ) : (
+                myPosts.map(renderPostCard)
+              )}
+            </div>
+          )}
+
+          {/* VIEW B: HOME FEED */}
+          {page === "home" && (
+            <div>
+              {isGuest ? (
+                <div className="box empty">Guest accounts can browse, but posting requires a verified account.</div>
+              ) : (
+                <form className="box" onSubmit={addPost}>
+                  <textarea
+                    rows="3"
+                    maxLength="280"
+                    placeholder={`What's happening, ${user.name}? Use #hashtags or @mentions...`}
+                    value={text}
+                    onChange={e => setText(e.target.value)}
+                  />
+                  <div className="composer-tools">
+                    <button className="btn-outline" type="button" onClick={startPostCamera} disabled={postCameraActive}>
+                      {postCameraActive ? "Camera is open" : "📷 Take Photo"}
+                    </button>
+                    <label className="btn-outline" htmlFor="post-photo-upload">Upload Photo</label>
+                    <input
+                      id="post-photo-upload"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      onChange={event => {
+                        selectPostPhoto(event.target.files[0]);
+                        event.target.value = "";
+                      }}
+                    />
+                  </div>
+                  {postCameraActive && (
+                    <>
+                      <video className="photo-preview" ref={postVideoRef} autoPlay playsInline muted></video>
+                      <button className="btn-outline" type="button" onClick={capturePostPhoto}>Capture Photo</button>
+                      <button className="btn-outline" type="button" onClick={stopPostCamera}>Cancel Camera</button>
+                    </>
+                  )}
+                  {postPhotoPreview && (
+                    <div>
+                      <img className="photo-preview" src={postPhotoPreview} alt="Preview of the photo to attach" />
+                      <button className="btn-outline" type="button" onClick={() => setPostPhoto(null)}>Remove Photo</button>
+                      <p className="verification-note">Attached post photos are public, like the post itself.</p>
+                    </div>
+                  )}
+                  <label className="self-attestation">
+                    <input
+                      type="checkbox"
+                      checked={postHumanAttested}
+                      onChange={event => setPostHumanAttested(event.target.checked)}
+                    />
+                    <span>I wrote this post myself. This is my claim, not an automated authorship verification.</span>
+                  </label>
+                  {postCameraError && <div className="error">{postCameraError}</div>}
+                  <div className="composer-bottom">
+                    <span style={{ fontSize: "0.8rem", color: text.length > 250 ? "orange" : "lightgray" }}>
+                      {280 - text.length} left
+                    </span>
+                    <button className="btn" type="submit" disabled={postBusy || (!text.trim() && !postPhoto)}>
+                      {postBusy ? "Posting..." : "Post"}
+                    </button>
+                  </div>
+                  {verificationMessage && <div className="error">{verificationMessage}</div>}
+                </form>
+              )}
+
+              {posts.length === 0 ? (
+                <div className="empty">No posts yet. Share the first update above!</div>
+              ) : (
+                posts.map(renderPostCard)
+              )}
+            </div>
+          )}
+
+          {/* VIEW C: SEARCH & TRENDING */}
+          {page === "search" && (
+            <div>
+              <div className="box">
+                <input
+                  placeholder="Search posts, users, @handles, or #hashtags..."
+                  value={search}
+                  onChange={e => { setSharedPostId(null); setSearch(e.target.value); }}
+                  autoFocus
+                />
+                <div className="tags">
+                  <span>Trending:</span>
+                  {trending.map(([tag, count]) => (
+                    <button
+                      key={tag}
+                      className="pill"
+                      onClick={() => { setSharedPostId(null); setSearch(search === tag ? "" : tag); }}
+                    >
+                      {tag} ({count})
+                    </button>
+                  ))}
+                  {(search || sharedPostId) && (
+                    <button
+                      className="pill"
+                      style={{ color: "crimson" }}
+                      onClick={() => {
+                        setSearch("");
+                        setSharedPostId(null);
+                        window.history.replaceState({}, "", window.location.pathname);
+                      }}
+                    >
+                      Clear ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {visiblePosts.length === 0 ? (
+                <div className="empty">No matching posts found.</div>
+              ) : (
+                visiblePosts.map(renderPostCard)
+              )}
+            </div>
+          )}
+
+          {/* Bottom Navigation Bar */}
+          <nav className="bottom-nav">
+            <button
+              className={`nav-item ${page === "home" ? "active" : ""}`}
+              onClick={() => { setSharedPostId(null); setPage("home"); }}
+            >
+              <span className="nav-icon">⌂</span>
+              <span>Home</span>
+            </button>
+            <button
+              className={`nav-item ${page === "search" ? "active" : ""}`}
+              onClick={() => setPage("search")}
+            >
+              <span className="nav-icon">🔍</span>
+              <span>Search</span>
+            </button>
+            <button
+              className={`nav-item ${page === "profile" ? "active" : ""}`}
+              onClick={() => setPage("profile")}
+            >
+              <span className="nav-icon">👤</span>
+              <span>Profile</span>
+            </button>
+            {isAdmin && (
+              <button
+                className={`nav-item ${page === "admin" ? "active" : ""}`}
+                onClick={() => { setPage("admin"); loadAdminRequests(); }}
+              >
+                <span className="nav-icon">✓</span>
+                <span>Review</span>
+              </button>
+            )}
+            <button
+              className="nav-item"
+              onClick={logout}
+            >
+              <span className="nav-icon">↪</span>
+              <span>Logout</span>
+            </button>
+          </nav>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
